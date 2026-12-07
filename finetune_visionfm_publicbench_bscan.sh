@@ -12,6 +12,21 @@
 
 date;hostname;pwd
 
+# Optional flag, accepted anywhere in the arguments: --fix_extractor freezes
+# the VisionFM backbone (fixed feature extractor) and trains only the head.
+FIX_EXTRACTOR_ARG=""
+FIXEXT_TAG=""
+_ARGS=()
+for _A in "$@"; do
+    if [ "$_A" = "--fix_extractor" ]; then
+        FIX_EXTRACTOR_ARG="--fix_extractor"
+        FIXEXT_TAG="-fixext"
+    else
+        _ARGS+=("$_A")
+    fi
+done
+set -- "${_ARGS[@]}"
+
 module purge
 module load conda
 conda activate vfm
@@ -46,13 +61,13 @@ Eval_score="auc"
 data_type="publicbench_bscan"
 
 WEIGHTS="/orange/ruogu.fang/tienyuchang/VisionFM_pretrain/VFM_${Modality}_weights.pth"
-TAG="${DATASET}-fold${FOLD}-${data_type}-${FINETUNED_MODEL}-bs${BATCH_SIZE}ep${Epochs}lr${LR}opt${OPTIMIZER}-${Eval_score}eval"
+TAG="${DATASET}-fold${FOLD}-${data_type}-${FINETUNED_MODEL}-bs${BATCH_SIZE}ep${Epochs}lr${LR}opt${OPTIMIZER}-${Eval_score}eval${FIXEXT_TAG}"
 
 echo $SLURM_JOBID
 echo "Dataset: $DATASET, Fold: $FOLD"
 
 #sbatch finetune_visionfm_publicbench_bscan.sh duke14 0 1e-3
-python finetune_visionfm_publicbench_bscan.py --pretrained_weights "$WEIGHTS" --arch "$MODEL" --avgpool_patchtokens 0 --input_size 224 --lr "$LR" --epochs "$Epochs" --output_dir "./results/$TAG" --data_root "$DATA_ROOT" --csv_root "$CSV_ROOT" --data_set "$DATASET" --fold "$FOLD" --task "$TAG" --modality "$Modality" --num_workers 8 --batch_size_per_gpu "$BATCH_SIZE"
+python finetune_visionfm_publicbench_bscan.py --pretrained_weights "$WEIGHTS" --arch "$MODEL" --avgpool_patchtokens 0 --input_size 224 --lr "$LR" --epochs "$Epochs" --output_dir "./results/$TAG" --data_root "$DATA_ROOT" --csv_root "$CSV_ROOT" --data_set "$DATASET" --fold "$FOLD" --task "$TAG" --modality "$Modality" --num_workers 8 --batch_size_per_gpu "$BATCH_SIZE" ${FIX_EXTRACTOR_ARG}
 
 # Refuse to evaluate a stale/missing checkpoint under this TAG -- belt and
 # braces alongside `set -e` above (e.g. an --epochs 0 misconfiguration would

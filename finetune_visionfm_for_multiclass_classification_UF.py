@@ -11,6 +11,9 @@ import models
 import numpy as np
 import pandas as pd
 from models.head import ClsHead
+from fix_extractor import (
+    add_fix_extractor_arg, build_param_groups, freeze_backbone, set_train_mode,
+)
 import wandb
 
 from pathlib import Path
@@ -398,13 +401,18 @@ def eval_linear(args):
     print(f"Model {args.arch} {args.patch_size}x{args.patch_size} built.")
     # load visionfm pretrained weights
     utils.load_pretrained_weights(model, args.pretrained_weights, args.checkpoint_key, args.arch, args.patch_size)
+    if args.fix_extractor:
+        freeze_backbone(model)
+        print('Fixed feature extractor: VisionFM backbone frozen, training classification head only.')
     
     linear_classifier = ClsHead(embed_dim=embed_dim*4, num_classes=args.num_labels, layers=3)        
     linear_classifier = linear_classifier.cuda()
     #linear_classifier = nn.parallel.DistributedDataParallel(linear_classifier, device_ids=[args.gpu])
 
     optimizer = torch.optim.AdamW(
-        [{'params': model.parameters(), 'lr': args.lr * 0.1 * (args.batch_size_per_gpu * utils.get_world_size()) / 256.}, {'params': linear_classifier.parameters()}],
+        build_param_groups(model, linear_classifier,
+                           backbone_lr=args.lr * 0.1 * (args.batch_size_per_gpu * utils.get_world_size()) / 256.,
+                           fix_extractor=args.fix_extractor),
         args.lr * (args.batch_size_per_gpu * utils.get_world_size()) / 256., # linear scaling rule
         betas=(0.9, 0.999), weight_decay=0.05
     )
@@ -419,8 +427,7 @@ def eval_linear(args):
     aupr_with_best_auc = 0
     for epoch in range(start_epoch, args.epochs):
         #train_loader.sampler.set_epoch(epoch)
-        model.train()
-        linear_classifier.train()
+        set_train_mode(model, linear_classifier, args.fix_extractor)
         train_stats = train(model, linear_classifier, optimizer, train_loader, epoch, args.n_last_blocks, args.avgpool_patchtokens)
         scheduler.step()
 
@@ -642,6 +649,7 @@ if __name__ == '__main__':
                         help='Drop the last incomplete batch, if the dataset size is not divisible by the batch size')
     parser.add_argument('--subsetseed', default=42, type=int)
     parser.add_argument('--bootstrap_runs', action='store_true', default=False, help="Doing bootstrap sampling for training dataset")
+    add_fix_extractor_arg(parser)
     args = parser.parse_args()
 
     if args.output_dir:

@@ -12,6 +12,21 @@
 
 date;hostname;pwd
 
+# Optional flag, accepted anywhere in the arguments: --fix_extractor freezes
+# the VisionFM backbone (fixed feature extractor) and trains only the head.
+FIX_EXTRACTOR_ARG=""
+FIXEXT_TAG=""
+_ARGS=()
+for _A in "$@"; do
+    if [ "$_A" = "--fix_extractor" ]; then
+        FIX_EXTRACTOR_ARG="--fix_extractor"
+        FIXEXT_TAG="-fixext"
+    else
+        _ARGS+=("$_A")
+    fi
+done
+set -- "${_ARGS[@]}"
+
 module purge
 module load conda
 conda activate vfm310
@@ -42,8 +57,8 @@ echo $Num_CLASS
 
 # Modify the path to your singularity container 
 #sbatch finetune_retfound_UFbenchmark_irb2024v5.sh AMD_all_split 1e-3 2 OCT
-python finetune_visionfm_for_multiclass_classification_UF.py --pretrained_weights /orange/ruogu.fang/tienyuchang/VisionFM_pretrain/VFM_${Modality}_weights.pth --arch $MODEL --avgpool_patchtokens 0 --input_size 224 --lr $LR --epochs $Epochs --output_dir ./results/$STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM} --data_path /orange/ruogu.fang/tienyuchang/OCTRFF_Data/data/UF-cohort/${data_type}/split/tune5-eval5/${STUDY}.csv --task $STUDY-${data_type}-$FINETUNED_MODEL-subtr${SUBSETNUM} --modality $Modality --num_workers 8 --batch_size_per_gpu $BATCH_SIZE --num_labels $Num_CLASS --extra 10 --img_dir $IMG_Path --new_subset_num $SUBSETNUM --subsetseed $SUBSETSEED --bootstrap_runs
+python finetune_visionfm_for_multiclass_classification_UF.py --pretrained_weights /orange/ruogu.fang/tienyuchang/VisionFM_pretrain/VFM_${Modality}_weights.pth --arch $MODEL --avgpool_patchtokens 0 --input_size 224 --lr $LR --epochs $Epochs --output_dir ./results/$STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}${FIXEXT_TAG} --data_path /orange/ruogu.fang/tienyuchang/OCTRFF_Data/data/UF-cohort/${data_type}/split/tune5-eval5/${STUDY}.csv --task $STUDY-${data_type}-$FINETUNED_MODEL-subtr${SUBSETNUM}${FIXEXT_TAG} --modality $Modality --num_workers 8 --batch_size_per_gpu $BATCH_SIZE --num_labels $Num_CLASS --extra 10 --img_dir $IMG_Path --new_subset_num $SUBSETNUM --subsetseed $SUBSETSEED --bootstrap_runs ${FIX_EXTRACTOR_ARG}
 
 echo "Test"
 
-python inference_visionfm_for_multiclass_classification_UF.py --pretrained_weights ./results/$STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}/seed_$SUBSETSEED/checkpoint_best_finetune.pth --arch $MODEL --avgpool_patchtokens 0 --input_size 224 --lr $LR --epochs $Epochs --output_dir ./results/$STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}_test --data_path /orange/ruogu.fang/tienyuchang/OCTRFF_Data/data/UF-cohort/${data_type}/split/tune5-eval5/${STUDY}.csv --task $STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}_test --modality $Modality --num_workers 8 --batch_size_per_gpu $BATCH_SIZE --num_labels $Num_CLASS --extra 10 --img_dir $IMG_Path --new_subset_num $SUBSETNUM --subsetseed $SUBSETSEED --bootstrap_runs
+python inference_visionfm_for_multiclass_classification_UF.py --pretrained_weights ./results/$STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}${FIXEXT_TAG}/seed_$SUBSETSEED/checkpoint_best_finetune.pth --arch $MODEL --avgpool_patchtokens 0 --input_size 224 --lr $LR --epochs $Epochs --output_dir ./results/$STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}${FIXEXT_TAG}_test --data_path /orange/ruogu.fang/tienyuchang/OCTRFF_Data/data/UF-cohort/${data_type}/split/tune5-eval5/${STUDY}.csv --task $STUDY-${data_type}-$FINETUNED_MODEL-${Modality}-subtr${SUBSETNUM}${FIXEXT_TAG}_test --modality $Modality --num_workers 8 --batch_size_per_gpu $BATCH_SIZE --num_labels $Num_CLASS --extra 10 --img_dir $IMG_Path --new_subset_num $SUBSETNUM --subsetseed $SUBSETSEED --bootstrap_runs

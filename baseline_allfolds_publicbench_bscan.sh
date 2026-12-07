@@ -12,6 +12,21 @@
 
 date;hostname;pwd
 
+# Optional flag, accepted anywhere in the arguments: --fix_extractor freezes
+# the VisionFM backbone (fixed feature extractor) and trains only the head.
+FIX_EXTRACTOR_ARG=""
+FIXEXT_TAG=""
+_ARGS=()
+for _A in "$@"; do
+    if [ "$_A" = "--fix_extractor" ]; then
+        FIX_EXTRACTOR_ARG="--fix_extractor"
+        FIXEXT_TAG="-fixext"
+    else
+        _ARGS+=("$_A")
+    fi
+done
+set -- "${_ARGS[@]}"
+
 # This script handles exactly ONE dataset per submission (passed as $1),
 #   looping over all 10 pre-computed fold-split partitions (0-9) so results
 #   can be reported as mean +/- std across folds instead of a single fold-0
@@ -30,7 +45,7 @@ echo "=== Dataset: ${DATASET} ==="
 #sbatch baseline_allfolds_publicbench_bscan.sh duke14 1e-3
 for FOLD in "${FOLDS[@]}"; do
     echo "--- Fold: ${FOLD} ---"
-    bash $SCRIPT $DATASET $FOLD $LR $DATA_ROOT $CSV_ROOT
+    bash $SCRIPT $DATASET $FOLD $LR $DATA_ROOT $CSV_ROOT ${FIX_EXTRACTOR_ARG}
     sleep 1 # Optional: sleep to avoid overwhelming the scheduler
     echo "--- Fold ${FOLD} done ---"
 done

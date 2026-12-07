@@ -25,6 +25,9 @@ from torchvision import transforms as pth_transforms
 import utils
 import models
 from models.head import ClsHead
+from fix_extractor import (
+    add_fix_extractor_arg, build_param_groups, freeze_backbone, set_train_mode,
+)
 from publicbench_fundus_protocol import (
     compute_classification_metrics,
     retfound_fallback_score,
@@ -182,13 +185,17 @@ def eval_linear(args):
     model.cuda()
     print(f"Model {args.arch} {args.patch_size}x{args.patch_size} built.")
     utils.load_pretrained_weights(model, args.pretrained_weights, args.checkpoint_key, args.arch, args.patch_size)
+    if args.fix_extractor:
+        freeze_backbone(model)
+        print('Fixed feature extractor: VisionFM backbone frozen, training classification head only.')
 
     linear_classifier = ClsHead(embed_dim=embed_dim * 4, num_classes=args.num_labels, layers=3)
     linear_classifier = linear_classifier.cuda()
 
     optimizer = torch.optim.AdamW(
-        [{'params': model.parameters(), 'lr': args.lr * 0.1 * (args.batch_size_per_gpu * utils.get_world_size()) / 256.},
-         {'params': linear_classifier.parameters()}],
+        build_param_groups(model, linear_classifier,
+                           backbone_lr=args.lr * 0.1 * (args.batch_size_per_gpu * utils.get_world_size()) / 256.,
+                           fix_extractor=args.fix_extractor),
         args.lr * (args.batch_size_per_gpu * utils.get_world_size()) / 256.,
         betas=(0.9, 0.999), weight_decay=0.05,
     )
@@ -199,8 +206,7 @@ def eval_linear(args):
                        'precision': 0., 'recall': 0., 'kappa': 0., 'mcc': 0.}
     os.makedirs(args.output_dir, exist_ok=True)
     for epoch in range(args.epochs):
-        model.train()
-        linear_classifier.train()
+        set_train_mode(model, linear_classifier, args.fix_extractor)
         train_stats = train(model, linear_classifier, optimizer, train_loader, epoch, args.n_last_blocks, args.avgpool_patchtokens)
         scheduler.step()
 
@@ -303,6 +309,7 @@ if __name__ == '__main__':
     parser.add_argument('--num_workers', default=8, type=int, help='Number of data loading workers per GPU.')
     parser.add_argument('--val_freq', default=1, type=int, help='Epoch frequency for validation.')
     parser.add_argument('--output_dir', default='.', help='Path to save logs and checkpoints')
+    add_fix_extractor_arg(parser)
     args = parser.parse_args()
 
     Path(args.output_dir).mkdir(parents=True, exist_ok=True)

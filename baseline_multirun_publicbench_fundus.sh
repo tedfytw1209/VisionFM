@@ -12,6 +12,21 @@
 
 date;hostname;pwd
 
+# Optional flag, accepted anywhere in the arguments: --fix_extractor freezes
+# the VisionFM backbone (fixed feature extractor) and trains only the head.
+FIX_EXTRACTOR_ARG=""
+FIXEXT_TAG=""
+_ARGS=()
+for _A in "$@"; do
+    if [ "$_A" = "--fix_extractor" ]; then
+        FIX_EXTRACTOR_ARG="--fix_extractor"
+        FIXEXT_TAG="-fixext"
+    else
+        _ARGS+=("$_A")
+    fi
+done
+set -- "${_ARGS[@]}"
+
 SCRIPT=${1:-"finetune_visionfm_publicbench_fundus.sh"}
 LR=${2:-"1e-3"}
 DATA_ROOT=${3:-"/orange/ruogu.fang/tienyuchang/OCTRFF_Data/benchmark/"}
@@ -35,7 +50,7 @@ DATASETS=(IDRiD_data)
 for DATASET in "${DATASETS[@]}"
 do
     echo "=== Dataset: ${DATASET} ==="
-    bash $SCRIPT $DATASET $LR $DATA_ROOT
+    bash $SCRIPT $DATASET $LR $DATA_ROOT ${FIX_EXTRACTOR_ARG}
     sleep 1 # Optional: sleep to avoid overwhelming the scheduler
     echo "=== Dataset ${DATASET} done ==="
 done

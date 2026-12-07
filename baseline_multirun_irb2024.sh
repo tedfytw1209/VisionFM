@@ -12,6 +12,21 @@
 
 date;hostname;pwd
 
+# Optional flag, accepted anywhere in the arguments: --fix_extractor freezes
+# the VisionFM backbone (fixed feature extractor) and trains only the head.
+FIX_EXTRACTOR_ARG=""
+FIXEXT_TAG=""
+_ARGS=()
+for _A in "$@"; do
+    if [ "$_A" = "--fix_extractor" ]; then
+        FIX_EXTRACTOR_ARG="--fix_extractor"
+        FIXEXT_TAG="-fixext"
+    else
+        _ARGS+=("$_A")
+    fi
+done
+set -- "${_ARGS[@]}"
+
 module load conda
 conda activate vfm
 
@@ -42,7 +57,7 @@ do
     NUM_CLASS="${CLASSES[$i]}"
     echo "Running dataset: $DATASET with num_class=$NUM_CLASS"
     # Submit the job to Slurm
-    echo "bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM"
-    bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM
+    echo "bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM ${FIX_EXTRACTOR_ARG}"
+    bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM ${FIX_EXTRACTOR_ARG}
     sleep 1 # Optional: sleep to avoid overwhelming the scheduler
 done
