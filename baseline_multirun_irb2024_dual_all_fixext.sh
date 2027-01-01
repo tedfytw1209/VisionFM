@@ -12,6 +12,9 @@
 
 date;hostname;pwd
 
+module load conda
+conda activate ${VFM_CONDA_ENV:-vfm}   # the env of the linear-probe runs; the per-task script activates it too
+
 # Dual late-fusion evaluation of the linear-probe (--fix_extractor) VisionFM OCT + Fundus models, 17 tasks
 # (main 6 + add 9 + systemic 2; no PD, no *_filtered / *_fbinary).
 # Run it exactly like baseline_multirun_irb2024_dual_all.sh (the tasks run sequentially inside one job):
@@ -67,7 +70,7 @@ fi
 guard() { "${GUARD_PYTHON:-python3}" "${GUARD_PY:-slurm_guard.py}" "$@"; }
 export GUARD_RUN_ID="run$$-$(date +%s)"   # one id per launcher run: GUARD_MAX_SUBMIT and DRY_RUN totals count this run only
 rx_escape() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }
-N_RUN=0; N_FIN=0; N_BUSY=0; N_NOCKPT=0; STOP=""
+N_RUN=0; N_FAIL=0; N_FIN=0; N_BUSY=0; N_NOCKPT=0; STOP=""
 # wandb run name = --task ${OUT_NAME} of the per-task script, OUT_NAME=${RUN_TAG}-${Modality}-${SUFFIX}_test
 WANDB_OK=1
 if ! grep -qF 'OUT_NAME=${RUN_TAG}-${Modality}-${SUFFIX}_test' "$SCRIPT" 2>/dev/null || ! grep -qF -- '--task ${OUT_NAME}' "$SCRIPT" \
@@ -108,12 +111,17 @@ do
     N_RUN=$((N_RUN + 1))
     echo "bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM"
     if [ "$DRY_RUN" != "1" ]; then
-        bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM
+        if ! bash $SCRIPT $DATASET $LR $NUM_CLASS $Modality $SUBSETNUM; then
+            echo "ERROR: $DATASET failed (see the traceback above)" >&2
+            N_RUN=$((N_RUN - 1)); N_FAIL=$((N_FAIL + 1))
+        fi
         sleep 1
     fi
 done
 VERB=ran; [ "$DRY_RUN" = "1" ] && VERB="would run"
 MSG="SUMMARY: $VERB $N_RUN | skipped finished $N_FIN | skipped running/queued $N_BUSY | held by cap 0 | checkpoints missing $N_NOCKPT"
+[ "$N_FAIL" -gt 0 ] && MSG="$MSG | failed $N_FAIL"
 [ -n "$STOP" ] && MSG="$MSG | stopped early ($STOP)"
 [ -n "$STOP" ] || [ "$N_NOCKPT" -gt 0 ] && MSG="$MSG | re-run this command later; finished and running tasks are skipped"
 echo "$MSG"
+[ "$N_FAIL" -eq 0 ] && [ -z "$STOP" ]   # a failed task makes the job FAILED in sacct
